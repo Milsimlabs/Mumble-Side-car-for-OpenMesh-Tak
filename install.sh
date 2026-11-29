@@ -3,26 +3,22 @@ set -e
 
 echo "=== OpenMeshTak + Mumble Zero-Typing Voice Comms Installer ==="
 
-# 1. Auto-detect OpenMeshTak directory & container IP
 OMT_DIR=$(docker ps --format '{{.Label "com.docker.compose.project.working_dir"}}' | grep -v '^$' | head -n 1)
 if [ -z "$OMT_DIR" ] || [ ! -f "$OMT_DIR/Caddyfile" ]; then
     read -rp "Enter path to your OpenMeshTak folder (e.g. /home/orangepi/openmeshtak): " OMT_DIR
 fi
 OMT_IP=$(docker inspect -f '{{range .NetworkSettings.Networks}}{{.IPAddress}}{{end}}' openmeshtak 2>/dev/null || echo "172.18.0.2")
 
-# 2. Prompt for deployment details
 read -rp "Enter your initial public domain or IP (auto-syncs from TAK settings later): " PUBLIC_HOST
 read -rp "Enter your OpenMeshTak Admin API Key (omtk_ak_...): " OMT_TOKEN
 
 ICE_SECRET=$(tr -dc 'A-Za-z0-9' </dev/urandom | head -c 24)
 FALLBACK_PASS=$(tr -dc 'A-Za-z0-9' </dev/urandom | head -c 16)
 
-# 3. Install native mumble-server & ZeroC Ice Python bindings
 echo "[+] Installing mumble-server and python3-zeroc-ice..."
 sudo apt-get update
 sudo apt-get install -y mumble-server python3-zeroc-ice python3-requests zeroc-ice-compilers
 
-# 4. Configure Mumble Server
 INI_FILE="/etc/mumble/mumble-server.ini"
 [ ! -f "$INI_FILE" ] && INI_FILE="/etc/mumble-server.ini"
 
@@ -35,7 +31,6 @@ sudo systemctl enable --now mumble-server
 sudo systemctl restart mumble-server
 sleep 2
 
-# 5. Extract Murmur.ice & compile Python bindings
 echo "[+] Extracting and compiling Murmur Ice schema..."
 sudo mkdir -p /opt/omt-mumble-sync
 python3 -c '
@@ -55,8 +50,7 @@ sudo mv /tmp/Murmur.ice /opt/omt-mumble-sync/Murmur.ice
 cd /opt/omt-mumble-sync
 sudo slice2py -I"$(python3 -c 'import Ice; print(Ice.getSliceDir())')" /opt/omt-mumble-sync/Murmur.ice
 
-# 6. Write config.json
-sudo tee /opt/omt-mumble-sync/config.json > /dev/null << EOF
+sudo tee /opt/omt-mumble-sync/config.json > /dev/null << CFGEOF
 {
   "omt_backend": "http://${OMT_IP}:3000",
   "token": "${OMT_TOKEN}",
@@ -64,7 +58,8 @@ sudo tee /opt/omt-mumble-sync/config.json > /dev/null << EOF
   "host": "${PUBLIC_HOST}",
   "port": "64738"
 }
-EOF# 7. Write sync.py
+CFGEOF
+
 sudo tee /opt/omt-mumble-sync/sync.py > /dev/null << 'PYEOF'
 import os, json, time, hashlib, threading, urllib.parse, urllib3, requests, Ice, Murmur_ice
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -115,21 +110,26 @@ class Auth(Murmur.ServerAuthenticator):
     def nameToId(self, name, current=None): return ROSTER.get(name.strip().lower(), {}).get("uid", -2)
     def idToName(self, id, current=None): return next((e["display"] for e in ROSTER.values() if e["uid"] == id), "")
     def idToTexture(self, id, current=None): return b""
+PYEOF
+EOFcat << 'EOF' >> ~/openmeshtak-mumble-comms/install.sh
+
+sudo tee -a /opt/omt-mumble-sync/sync.py > /dev/null << 'PYEOF2'
 
 JS = """(async()=>{if(window.__m)return;window.__m=1;const check=async()=>{let ks=[];const tk=Object.values(localStorage).find(v=>typeof v==='string'&&v.startsWith('eyJ'));const hd=tk?{'Authorization':'Bearer '+tk}:{};for(const u of['/api/v1/principal','/api/v1/me/event-memberships']){try{const r=await fetch(u,{credentials:'include',headers:hd});if(r.ok){const d=await r.json();for(const i of(Array.isArray(d)?d:(d.items||[d]))){for(const k of[i?.userId,i?.id,i?.username,i?.callsign,i?.callsignOverride])if(k)ks.push(k)}}}catch(e){}}if(!ks.length)return;const r=await fetch('/mumble/api/link?_='+Date.now()+'&keys='+encodeURIComponent(ks.join(',')));const info=await r.json();if(!info.uri)return;let b=document.getElementById('omt-mb');if(!b){b=document.createElement('div');b.id='omt-mb';b.style.cssText='position:fixed;bottom:calc(16px + env(safe-area-inset-bottom));left:12px;right:12px;max-width:420px;margin:0 auto;z-index:2147483647;background:#0f172a;border:2px solid #22c55e;padding:10px 14px;border-radius:12px;box-shadow:0 8px 24px rgba(0,0,0,.6);display:flex;justify-content:space-between;align-items:center;gap:10px;font-family:system-ui,sans-serif;color:#fff';document.body.appendChild(b)}if(b.dataset.min==='1'){b.style.left='auto';b.style.width='auto';b.innerHTML='<button onclick="const p=this.parentElement;p.dataset.min=0;p.style.left=String.fromCharCode(49,50,112,120);p.style.width=String();window.__mchk()" style="background:#16a34a;color:#fff;border:none;padding:8px 12px;border-radius:8px;font-weight:700;cursor:pointer">Voice</button>';return}b.innerHTML='<div><div style="font-size:11px;color:#94a3b8">'+info.display+'</div><b>'+info.group+'</b></div><div style="display:flex;align-items:center;gap:8px"><a href="'+info.uri+'" style="background:#16a34a;color:#fff;text-decoration:none;padding:9px 14px;border-radius:8px;font-weight:700;white-space:nowrap">Join Voice</a><button onclick="this.parentElement.parentElement.dataset.min=1;window.__mchk()" style="background:#1e293b;color:#94a3b8;border:1px solid #334155;border-radius:8px;padding:7px 10px;font-weight:700;cursor:pointer">X</button></div>'};window.__mchk=check;check();setInterval(check,5000)})();"""
+
 class Proxy(BaseHTTPRequestHandler):
     def log_message(self, *a): pass
     def forward(self):
         p = urllib.parse.urlparse(self.path)
         if p.path in ("/sw.js", "/registerSW.js"):
             kill_js = (
-                "if('serviceWorker' in navigator){navigator.serviceWorker.getRegistrations().then(rs=>rs.forEach(r=>r.unregister()));}"
-                "if(typeof self!=='undefined'&&self.registration){self.addEventListener('install',()=>self.skipWaiting());"
-                "self.addEventListener('activate',e=>e.waitUntil(caches.keys().then(ks=>Promise.all(ks.map(k=>caches.delete(k)))).then(()=>self.registration.unregister()).then(()=>self.clients.matchAll()).then(cs=>cs.forEach(c=>c.navigate(c.url)))));}"
+                "if(\x27serviceWorker\x27 in navigator){navigator.serviceWorker.getRegistrations().then(rs=>rs.forEach(r=>r.unregister()));}"
+                "if(typeof self!==\x27undefined\x27&&self.registration){self.addEventListener(\x27install\x27,()=>self.skipWaiting());"
+                "self.addEventListener(\x27activate\x27,e=>e.waitUntil(caches.keys().then(ks=>Promise.all(ks.map(k=>caches.delete(k)))).then(()=>self.registration.unregister()).then(()=>self.clients.matchAll()).then(cs=>cs.forEach(c=>c.navigate(c.url)))));}"
             ).encode()
             self.send_response(200); self.send_header("Content-Type", "application/javascript"); self.send_header("Cache-Control", "no-store"); self.send_header("Content-Length", str(len(kill_js))); self.end_headers(); self.wfile.write(kill_js); return
         if p.path == "/mumble/api/link":
-            ks = urllib.parse.parse_qs(p.query).get("keys", [""])[0].split(",")
+            ks = urllib.parse.parse_qs(p.query).get("keys", [""]).split(",")
             e = next((ROSTER[k.strip().lower()] for k in ks if k.strip().lower() in ROSTER), None)
             out = {"display": e["display"], "group": e["group"], "uri": make_uri(e)} if e else {}
             self.send_response(200); self.send_header("Content-Type", "application/json"); self.send_header("Cache-Control", "no-store"); self.end_headers()
@@ -137,7 +137,7 @@ class Proxy(BaseHTTPRequestHandler):
         length = int(self.headers.get("Content-Length", 0))
         body = self.rfile.read(length) if length else None
         hdrs = {k: v for k, v in self.headers.items() if k.lower() not in ("host", "accept-encoding", "content-length", "if-none-match", "if-modified-since")}
-        resp = requests.request(self.command, f"{CFG['omt_backend']}{self.path}", headers=hdrs, data=body, allow_redirects=False, timeout=30)
+        resp = requests.request(self.command, f"{CFG[\x27omt_backend\x27]}{self.path}", headers=hdrs, data=body, allow_redirects=False, timeout=30)
         if p.path == "/api/v1/tak-server/settings" and resp.ok:
             try:
                 def find_host(obj):
@@ -154,12 +154,12 @@ class Proxy(BaseHTTPRequestHandler):
                     return None
                 val = find_host(resp.json())
                 if val:
-                    val = val.replace("https://", "").replace("http://", "").split(":")[0].split("/")[0]
+                    val = val.replace("https://", "").replace("http://", "").split(":").split("/")
                     if val and val != CFG.get("host"):
                         CFG["host"] = val
                         with open(CFG_PATH, "w") as cf:
                             json.dump(CFG, cf, indent=2)
-                        print(f"[+] Synced Mumble host from OMT TAK settings: {CFG['host']}")
+                        print(f"[+] Synced Mumble host from OMT TAK settings: {CFG[\x27host\x27]}")
             except Exception as e:
                 print("[!] Settings parse notice:", e)
         content = resp.content
@@ -230,4 +230,3 @@ cd "$OMT_DIR" && docker compose restart caddy
 
 echo "=== Installation Complete! ==="
 echo "Open TCP/UDP port 64738 on your router/firewall for remote Mumble clients."
-
