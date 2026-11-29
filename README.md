@@ -1,3 +1,5 @@
+Very much a WIP
+
 cat << 'EOF' > ~/openmeshtak-mumble-comms/README.md
 # OpenMeshTak + Mumble Zero-Typing Voice Comms
 
