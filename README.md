@@ -13,7 +13,7 @@ Lightweight native Mumble (`murmurd`) + Python ZeroC Ice sidecar for **OpenMeshT
 1. Generate an **Admin API Key** (`omtk_ak_...`) in your OpenMeshTak web portal.
 2. Run this single command on your OpenMeshTak host (no GitHub account required):
    ```bash
-   bash <(curl -fsSL https://githubusercontent.com)
+   bash <(curl -fsSL https://raw.githubusercontent.com/Milsimlabs/Mumble-Side-car-for-OpenMesh-Tak/refs/heads/main/install.sh)
    ```
 3. Enter your initial public IP/domain and Admin API Key when prompted.
 4. Forward **TCP `64738`** and **UDP `64738`** on your router/firewall to your OpenMeshTak host IP so remote Mumble clients can connect.
