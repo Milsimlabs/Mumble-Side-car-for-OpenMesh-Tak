@@ -1,3 +1,110 @@
+#!/usr/bin/env bash
+set -e
+
+echo "=== OpenMeshTak + Mumble Zero-Prompt Installer (GCP e2-micro / 1GB RAM) ==="
+
+# 1. Create 2GB Swap if not present (prevents OOM on 1GB e2-micro)
+if [ ! -f /swapfile ] && [ "$(swapon --show | wc -l)" -eq 0 ]; then
+    echo "[+] Creating 2GB swapfile..."
+    sudo fallocate -l 2G /swapfile || sudo dd if=/dev/zero of=/swapfile bs=1M count=2048
+    sudo chmod 600 /swapfile
+    sudo mkswap /swapfile
+    sudo swapon /swapfile
+    echo '/swapfile none swap sw 0 0' | sudo tee -a /etc/fstab > /dev/null
+    sudo sysctl vm.swappiness=10
+    echo 'vm.swappiness=10' | sudo tee -a /etc/sysctl.conf > /dev/null
+fi
+
+# 2. Configure Docker log rotation & install packages
+sudo mkdir -p /etc/docker
+sudo tee /etc/docker/daemon.json > /dev/null << 'DKEOF'
+{
+  "log-driver": "json-file",
+  "log-opts": { "max-size": "10m", "max-file": "3" }
+}
+DKEOF
+
+sudo apt-get update
+sudo apt-get install -y curl git ca-certificates mumble-server python3-zeroc-ice python3-requests zeroc-ice-compilers
+
+if ! command -v docker >/dev/null 2>&1; then
+    echo "[+] Installing Docker..."
+    curl -fsSL https://docker.com | sudo sh
+    sudo usermod -aG docker "$USER" || true
+fi
+sudo systemctl restart docker
+
+# 3. Clone & start OpenMeshTak if not already running
+OMT_DIR=$(sudo docker ps --format '{{.Label "com.docker.compose.project.working_dir"}}' 2>/dev/null | grep -v '^$' | head -n 1)
+if [ -z "$OMT_DIR" ]; then
+    OMT_DIR="$HOME/openmeshtak"
+    if [ ! -d "$OMT_DIR" ]; then
+        echo "[+] Cloning OpenMeshTak..."
+        git clone https://github.com "$OMT_DIR"
+    fi
+    cd "$OMT_DIR"
+    [ -f .env.example ] && [ ! -f .env ] && cp .env.example .env
+    sudo docker compose up -d
+    sleep 10
+fi
+
+OMT_IP=$(sudo docker inspect -f '{{range .NetworkSettings.Networks}}{{.IPAddress}}{{end}}' openmeshtak 2>/dev/null || echo "172.18.0.2")
+DOCKER_GW=$(sudo docker inspect -f '{{range .NetworkSettings.Networks}}{{.Gateway}}{{end}}' openmeshtak 2>/dev/null || echo "172.18.0.1")
+
+# 4. Auto-detect GCP External IP
+META_BASE="http://""metadata.google.internal/computeMetadata/v1/instance"
+PUBLIC_HOST=$(curl -fsSL -H "Metadata-Flavor: Google" "${META_BASE}/network-interfaces/0/access-configs/0/external-ip" 2>/dev/null || curl -fsSL https://ipify.org 2>/dev/null || hostname -I | awk '{print $1}')
+
+ICE_SECRET=$(tr -dc 'A-Za-z0-9' </dev/urandom | head -c 24)
+FALLBACK_PASS=$(tr -dc 'A-Za-z0-9' </dev/urandom | head -c 16)
+SUPERUSER_PASS=$(tr -dc 'A-Za-z0-9' </dev/urandom | head -c 16)
+
+# 5. Configure Mumble Server
+INI_FILE="/etc/mumble/mumble-server.ini"
+[ ! -f "$INI_FILE" ] && INI_FILE="/etc/mumble-server.ini"
+
+sudo sed -i 's|^;*ice=.*|ice="tcp -h 127.0.0.1 -p 6502"|' "$INI_FILE"
+sudo sed -i "s|^;*icesecretwrite=.*|icesecretwrite=${ICE_SECRET}|" "$INI_FILE"
+sudo sed -i "s|^;*serverpassword=.*|serverpassword=${FALLBACK_PASS}|" "$INI_FILE"
+sudo sed -i 's|^;*welcometext=.*|welcometext="Connected to OpenMeshTak Voice Comms"|' "$INI_FILE"
+sudo sed -i 's|^;*users=.*|users=50|' "$INI_FILE"
+sudo systemctl enable --now mumble-server
+sudo murmurd -ini "$INI_FILE" -supw "$SUPERUSER_PASS" >/dev/null 2>&1 || true
+sudo systemctl restart mumble-server
+sleep 2
+
+# 6. Extract & compile Murmur.ice
+echo "[+] Extracting and compiling Murmur Ice schema..."
+sudo mkdir -p /opt/omt-mumble-sync
+python3 -c '
+import tempfile, os, Ice
+with tempfile.NamedTemporaryFile("w", suffix=".ice", delete=False) as f:
+    f.write("module MurmurBootstrap { interface Meta { idempotent string getSlice(); }; };")
+    p = f.name
+Ice.loadSlice(p)
+os.unlink(p)
+import MurmurBootstrap
+comm = Ice.initialize()
+meta = MurmurBootstrap.MetaPrx.uncheckedCast(comm.stringToProxy("Meta:tcp -h 127.0.0.1 -p 6502"))
+open("/tmp/Murmur.ice", "w").write(meta.getSlice())
+comm.destroy()
+'
+sudo mv /tmp/Murmur.ice /opt/omt-mumble-sync/Murmur.ice
+cd /opt/omt-mumble-sync
+sudo slice2py -I"$(python3 -c 'import Ice; print(Ice.getSliceDir())')" /opt/omt-mumble-sync/Murmur.ice
+
+# 7. Write initial config.json (starts paused until first API key is created in Web UI)
+sudo tee /opt/omt-mumble-sync/config.json > /dev/null << CFGEOF
+{
+  "omt_backend": "http://${OMT_IP}:3000",
+  "token": "",
+  "pause_sync": true,
+  "ice": "${ICE_SECRET}",
+  "host": "${PUBLIC_HOST}",
+  "port": "64738"
+}
+CFGEOF
+
 
 # 8. Write sync.py
 sudo tee /opt/omt-mumble-sync/sync.py > /dev/null << 'PYEOF'
@@ -88,7 +195,7 @@ class Proxy(BaseHTTPRequestHandler):
             ).encode()
             self.send_response(200); self.send_header("Content-Type", "application/javascript"); self.send_header("Cache-Control", "no-store"); self.send_header("Content-Length", str(len(kill_js))); self.end_headers(); self.wfile.write(kill_js); return
         if p.path == "/mumble/api/link":
-            ks = urllib.parse.parse_qs(p.query).get("keys", [""]).split(",")
+            ks = urllib.parse.parse_qs(p.query).get("keys", [""])[0].split(",")
             e = next((ROSTER[k.strip().lower()] for k in ks if k.strip().lower() in ROSTER), None)
             out = {"display": e["display"], "group": e["group"], "uri": make_uri(e)} if e else {}
             self.send_response(200); self.send_header("Content-Type", "application/json"); self.send_header("Cache-Control", "no-store"); self.end_headers()
@@ -105,7 +212,7 @@ class Proxy(BaseHTTPRequestHandler):
             try:
                 toks = [t for t in re.findall(r"omtk_ak_[A-Za-z0-9_.-]+", resp.text) if len(t) > 40]
                 if toks:
-                    CFG["token"] = toks
+                    CFG["token"] = toks[0]
                     CFG.pop("pause_sync", None)
                     HEADERS["Authorization"] = f"Bearer {CFG['token']}"
                     with open(CFG_PATH, "w") as cf: json.dump(CFG, cf, indent=2)
@@ -128,7 +235,7 @@ class Proxy(BaseHTTPRequestHandler):
                     return None
                 val = find_host(resp.json())
                 if val:
-                    val = val.replace("https://", "").replace("http://", "").split(":").split("/")
+                    val = val.replace("https://", "").replace("http://", "").split(":")[0].split("/")[0]
                     if val and val != CFG.get("host"):
                         CFG["host"] = val
                         with open(CFG_PATH, "w") as cf: json.dump(CFG, cf, indent=2)
@@ -217,8 +324,8 @@ if command -v gcloud >/dev/null 2>&1; then
        gcloud compute firewall-rules create allow-openmeshtak-mumble --allow=tcp:8443,tcp:80,tcp:443,tcp:64738,udp:64738 --direction=INGRESS --quiet >/dev/null 2>&1; then
         FW_STATUS="AUTO_OPENED"
     fi
-    INST_NAME=$(curl -fsSL -H "Metadata-Flavor: Google" http://google.internal 2>/dev/null || true)
-    INST_ZONE=$(curl -fsSL -H "Metadata-Flavor: Google" http://google.internal 2>/dev/null | awk -F/ "{print \$NF}" || true)
+    INST_NAME=$(curl -fsSL -H "Metadata-Flavor: Google" ${META_BASE}/name 2>/dev/null || true)
+    INST_ZONE=$(curl -fsSL -H "Metadata-Flavor: Google" ${META_BASE}/zone 2>/dev/null | awk -F/ "{print \$NF}" || true)
     INST_REGION="${INST_ZONE%-*}"
     if [ -n "$INST_NAME" ] && [ -n "$INST_REGION" ] && [ -n "$PUBLIC_HOST" ]; then
         if gcloud compute addresses describe "${INST_NAME}-ip" --region="$INST_REGION" >/dev/null 2>&1 || \
