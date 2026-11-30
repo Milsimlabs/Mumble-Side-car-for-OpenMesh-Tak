@@ -72,6 +72,14 @@ sudo sed -i 's|^;*welcometext=.*|welcometext="Connected to OpenMeshTak Voice Com
 sudo sed -i 's|^;*users=.*|users=50|' "$INI_FILE"
 sudo systemctl enable --now mumble-server
 sudo murmurd -ini "$INI_FILE" -supw "$SUPERUSER_PASS" >/dev/null 2>&1 || true
+if [ -f "$OMT_DIR/certs/server.crt" ] && [ -f "$OMT_DIR/certs/server.key" ]; then
+    sudo cp "$OMT_DIR/certs/server.crt" /opt/omt-mumble-sync/server.crt
+    sudo cp "$OMT_DIR/certs/server.key" /opt/omt-mumble-sync/server.key
+    sudo chown -R mumble-server:mumble-server /opt/omt-mumble-sync/server.* 2>/dev/null || true
+    sudo chmod 600 /opt/omt-mumble-sync/server.key
+    sudo sed -i "s|^;*sslCert=.*|sslCert=/opt/omt-mumble-sync/server.crt|" "$INI_FILE"
+    sudo sed -i "s|^;*sslKey=.*|sslKey=/opt/omt-mumble-sync/server.key|" "$INI_FILE"
+fi
 sudo systemctl restart mumble-server
 sleep 2
 
@@ -223,6 +231,28 @@ class Proxy(BaseHTTPRequestHandler):
                     print("[+] Auto-synced new API key from OpenMeshTak Web UI!")
             except Exception as e:
                 print("[!] API key sync notice:", e)
+        if not CFG.get("token") and self.command in ("POST", "GET") and resp.ok and ("/api/v1/auth" in p.path or "/api/v1/principal" in p.path):
+            try:
+                sess_hdrs = {k: v for k, v in hdrs.items() if k.lower() in ("cookie", "authorization")}
+                for sc in resp.headers.get("Set-Cookie", "").split(","):
+                    if "=" in sc:
+                        kv = sc.split(";", 1)[0].strip()
+                        sess_hdrs["Cookie"] = (sess_hdrs.get("Cookie", "") + "; " + kv).strip("; ")
+                if sess_hdrs:
+                    spec = requests.get(f"{CFG['omt_backend']}/api/openapi.json", timeout=5).json()
+                    perms = [{"permission": pm, "eventId": None} for pm in spec.get("components", {}).get("schemas", {}).get("Permission", {}).get("enum", [])]
+                    r_c = requests.post(f"{CFG['omt_backend']}/api/v1/api-clients", headers={**sess_hdrs, "Content-Type": "application/json"}, json={"name": "Mumble Auto-Sync", "description": "Auto-created by Mumble sidecar", "permissions": perms}, timeout=10)
+                    if r_c.ok:
+                        cid = r_c.json().get("id")
+                        r_k = requests.post(f"{CFG['omt_backend']}/api/v1/api-clients/{cid}/api-keys", headers={**sess_hdrs, "Content-Type": "application/json"}, json={"name": "Mumble Auto-Sync Key"}, timeout=10)
+                        if r_k.ok and r_k.json().get("key"):
+                            CFG["token"] = r_k.json()["key"]
+                            CFG.pop("pause_sync", None)
+                            HEADERS["Authorization"] = f"Bearer {CFG['token']}"
+                            with open(CFG_PATH, "w") as cf: json.dump(CFG, cf, indent=2)
+                            print("[+] Auto-created Mumble API client & key on first Web UI login!")
+            except Exception as e:
+                print("[!] Auto-key provision notice:", e)
         if p.path == "/api/v1/tak-server/settings" and resp.ok:
             try:
                 def find_host(obj):
@@ -312,12 +342,17 @@ fi
 
 # 11. Route Caddy through zero-typing portal proxy
 [ -f "$OMT_DIR/Caddyfile" ] && cp "$OMT_DIR/Caddyfile" "$OMT_DIR/Caddyfile.bak"
-cat << CADDYEOF > "$OMT_DIR/Caddyfile"
+DOCKER_GW=$(sudo docker inspect -f '{{range .NetworkSettings.Networks}}{{.Gateway}}{{end}}' openmeshtak 2>/dev/null || echo "172.18.0.1")
+if [ -f "$OMT_DIR/Caddyfile" ] && grep -q "reverse_proxy " "$OMT_DIR/Caddyfile"; then
+    sed -i "s|reverse_proxy .*|reverse_proxy ${DOCKER_GW}:6503|" "$OMT_DIR/Caddyfile"
+else
+    cat << CADDYEOF > "$OMT_DIR/Caddyfile"
 :8443 {
     tls /certs/server.crt /certs/server.key
     reverse_proxy ${DOCKER_GW}:6503
 }
 CADDYEOF
+fi
 cd "$OMT_DIR" && sudo docker compose restart caddy
 
 # 10b. Attempt automatic GCP VPC Firewall & Static IP setup

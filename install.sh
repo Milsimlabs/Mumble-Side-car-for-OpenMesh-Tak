@@ -14,6 +14,7 @@ read -rp "Enter your OpenMeshTak Admin API Key (omtk_ak_...): " OMT_TOKEN
 
 ICE_SECRET=$(tr -dc 'A-Za-z0-9' </dev/urandom | head -c 24)
 FALLBACK_PASS=$(tr -dc 'A-Za-z0-9' </dev/urandom | head -c 16)
+SUPERUSER_PASS=$(tr -dc 'A-Za-z0-9' </dev/urandom | head -c 16)
 
 echo "[+] Installing mumble-server and python3-zeroc-ice..."
 sudo apt-get update
@@ -28,6 +29,15 @@ sudo sed -i "s|^;*serverpassword=.*|serverpassword=${FALLBACK_PASS}|" "$INI_FILE
 sudo sed -i 's|^;*welcometext=.*|welcometext="Connected to OpenMeshTak Voice Comms"|' "$INI_FILE"
 sudo sed -i 's|^;*users=.*|users=50|' "$INI_FILE"
 sudo systemctl enable --now mumble-server
+sudo murmurd -ini "$INI_FILE" -supw "$SUPERUSER_PASS" >/dev/null 2>&1 || true
+if [ -f "$OMT_DIR/certs/server.crt" ] && [ -f "$OMT_DIR/certs/server.key" ]; then
+    sudo cp "$OMT_DIR/certs/server.crt" /opt/omt-mumble-sync/server.crt
+    sudo cp "$OMT_DIR/certs/server.key" /opt/omt-mumble-sync/server.key
+    sudo chown -R mumble-server:mumble-server /opt/omt-mumble-sync/server.* 2>/dev/null || true
+    sudo chmod 600 /opt/omt-mumble-sync/server.key
+    sudo sed -i "s|^;*sslCert=.*|sslCert=/opt/omt-mumble-sync/server.crt|" "$INI_FILE"
+    sudo sed -i "s|^;*sslKey=.*|sslKey=/opt/omt-mumble-sync/server.key|" "$INI_FILE"
+fi
 sudo systemctl restart mumble-server
 sleep 2
 
@@ -83,7 +93,13 @@ def make_uri(e):
     return f"mumble://{u}:{p}@{CFG['host']}:{CFG['port']}/{g}?version=1.2.0"
 
 def fetch_state():
-    evs = get_list(requests.get(f"{CFG['omt_backend']}/api/v1/events", headers=HEADERS, timeout=10).json())
+    if CFG.get("pause_sync"): return sorted({e["group"] for e in ROSTER.values()}), ROSTER
+    r_ev = requests.get(f"{CFG['omt_backend']}/api/v1/events", headers=HEADERS, timeout=10)
+    if r_ev.status_code in (401, 429):
+        CFG["pause_sync"] = True
+        print(f"[!] API returned {r_ev.status_code}; pausing polling until a new API key is created in Web UI.")
+        return sorted({e["group"] for e in ROSTER.values()}), ROSTER
+    evs = get_list(r_ev.json())
     groups, roster, uid = set(), {}, 1000
     for ev in evs:
         if not isinstance(ev, dict) or ev.get("status", "active") != "active": continue
@@ -119,13 +135,13 @@ class Proxy(BaseHTTPRequestHandler):
         p = urllib.parse.urlparse(self.path)
         if p.path in ("/sw.js", "/registerSW.js"):
             kill_js = (
-                "if(\x27serviceWorker\x27 in navigator){navigator.serviceWorker.getRegistrations().then(rs=>rs.forEach(r=>r.unregister()));}"
-                "if(typeof self!==\x27undefined\x27&&self.registration){self.addEventListener(\x27install\x27,()=>self.skipWaiting());"
-                "self.addEventListener(\x27activate\x27,e=>e.waitUntil(caches.keys().then(ks=>Promise.all(ks.map(k=>caches.delete(k)))).then(()=>self.registration.unregister()).then(()=>self.clients.matchAll()).then(cs=>cs.forEach(c=>c.navigate(c.url)))));}"
+                "if('serviceWorker' in navigator){navigator.serviceWorker.getRegistrations().then(rs=>rs.forEach(r=>r.unregister()));}"
+                "if(typeof self!=='undefined'&&self.registration){self.addEventListener('install',()=>self.skipWaiting());"
+                "self.addEventListener('activate',e=>e.waitUntil(caches.keys().then(ks=>Promise.all(ks.map(k=>caches.delete(k)))).then(()=>self.registration.unregister()).then(()=>self.clients.matchAll()).then(cs=>cs.forEach(c=>c.navigate(c.url)))));}"
             ).encode()
             self.send_response(200); self.send_header("Content-Type", "application/javascript"); self.send_header("Cache-Control", "no-store"); self.send_header("Content-Length", str(len(kill_js))); self.end_headers(); self.wfile.write(kill_js); return
         if p.path == "/mumble/api/link":
-            ks = urllib.parse.parse_qs(p.query).get("keys", [""]).split(",")
+            ks = urllib.parse.parse_qs(p.query).get("keys", [""])[0].split(",")
             e = next((ROSTER[k.strip().lower()] for k in ks if k.strip().lower() in ROSTER), None)
             out = {"display": e["display"], "group": e["group"], "uri": make_uri(e)} if e else {}
             self.send_response(200); self.send_header("Content-Type", "application/json"); self.send_header("Cache-Control", "no-store"); self.end_headers()
@@ -133,7 +149,29 @@ class Proxy(BaseHTTPRequestHandler):
         length = int(self.headers.get("Content-Length", 0))
         body = self.rfile.read(length) if length else None
         hdrs = {k: v for k, v in self.headers.items() if k.lower() not in ("host", "accept-encoding", "content-length", "if-none-match", "if-modified-since")}
-        resp = requests.request(self.command, f"{CFG[\x27omt_backend\x27]}{self.path}", headers=hdrs, data=body, allow_redirects=False, timeout=30)
+        resp = requests.request(self.command, f"{CFG['omt_backend']}{self.path}", headers=hdrs, data=body, allow_redirects=False, timeout=30)
+        if not CFG.get("token") and self.command in ("POST", "GET") and resp.ok and ("/api/v1/auth" in p.path or "/api/v1/principal" in p.path):
+            try:
+                sess_hdrs = {k: v for k, v in hdrs.items() if k.lower() in ("cookie", "authorization")}
+                for sc in resp.headers.get("Set-Cookie", "").split(","):
+                    if "=" in sc:
+                        kv = sc.split(";", 1)[0].strip()
+                        sess_hdrs["Cookie"] = (sess_hdrs.get("Cookie", "") + "; " + kv).strip("; ")
+                if sess_hdrs:
+                    spec = requests.get(f"{CFG['omt_backend']}/api/openapi.json", timeout=5).json()
+                    perms = [{"permission": pm, "eventId": None} for pm in spec.get("components", {}).get("schemas", {}).get("Permission", {}).get("enum", [])]
+                    r_c = requests.post(f"{CFG['omt_backend']}/api/v1/api-clients", headers={**sess_hdrs, "Content-Type": "application/json"}, json={"name": "Mumble Auto-Sync", "description": "Auto-created by Mumble sidecar", "permissions": perms}, timeout=10)
+                    if r_c.ok:
+                        cid = r_c.json().get("id")
+                        r_k = requests.post(f"{CFG['omt_backend']}/api/v1/api-clients/{cid}/api-keys", headers={**sess_hdrs, "Content-Type": "application/json"}, json={"name": "Mumble Auto-Sync Key"}, timeout=10)
+                        if r_k.ok and r_k.json().get("key"):
+                            CFG["token"] = r_k.json()["key"]
+                            CFG.pop("pause_sync", None)
+                            HEADERS["Authorization"] = f"Bearer {CFG['token']}"
+                            with open(CFG_PATH, "w") as cf: json.dump(CFG, cf, indent=2)
+                            print("[+] Auto-created Mumble API client & key on first Web UI login!")
+            except Exception as e:
+                print("[!] Auto-key provision notice:", e)
         if p.path == "/api/v1/tak-server/settings" and resp.ok:
             try:
                 def find_host(obj):
@@ -150,12 +188,12 @@ class Proxy(BaseHTTPRequestHandler):
                     return None
                 val = find_host(resp.json())
                 if val:
-                    val = val.replace("https://", "").replace("http://", "").split(":").split("/")
+                    val = val.replace("https://", "").replace("http://", "").split(":")[0].split("/")[0]
                     if val and val != CFG.get("host"):
                         CFG["host"] = val
                         with open(CFG_PATH, "w") as cf:
                             json.dump(CFG, cf, indent=2)
-                        print(f"[+] Synced Mumble host from OMT TAK settings: {CFG[\x27host\x27]}")
+                        print(f"[+] Synced Mumble host from OMT TAK settings: {CFG['host']}")
             except Exception as e:
                 print("[!] Settings parse notice:", e)
         content = resp.content
@@ -216,13 +254,24 @@ sudo systemctl restart omt-mumble-sync
 
 # 9. Update Caddyfile to route through the zero-typing portal proxy
 cp "$OMT_DIR/Caddyfile" "$OMT_DIR/Caddyfile.bak"
-cat << 'CADDYEOF' > "$OMT_DIR/Caddyfile"
+DOCKER_GW=$(sudo docker inspect -f '{{range .NetworkSettings.Networks}}{{.Gateway}}{{end}}' openmeshtak 2>/dev/null || echo "172.18.0.1")
+if [ -f "$OMT_DIR/Caddyfile" ] && grep -q "reverse_proxy " "$OMT_DIR/Caddyfile"; then
+    sed -i "s|reverse_proxy .*|reverse_proxy ${DOCKER_GW}:6503|" "$OMT_DIR/Caddyfile"
+else
+    DOCKER_GW=$(sudo docker inspect -f '{{range .NetworkSettings.Networks}}{{.Gateway}}{{end}}' openmeshtak 2>/dev/null || echo "172.18.0.1")
+if [ -f "$OMT_DIR/Caddyfile" ] && grep -q "reverse_proxy " "$OMT_DIR/Caddyfile"; then
+    sed -i "s|reverse_proxy .*|reverse_proxy ${DOCKER_GW}:6503|" "$OMT_DIR/Caddyfile"
+else
+    cat << CADDYEOF > "$OMT_DIR/Caddyfile"
 :8443 {
     tls /certs/server.crt /certs/server.key
-    reverse_proxy 172.18.0.1:6503
+    reverse_proxy ${DOCKER_GW}:6503
 }
 CADDYEOF
+fi
+fi
 cd "$OMT_DIR" && docker compose restart caddy
 
 echo "=== Installation Complete! ==="
+echo "Mumble SuperUser Password: ${SUPERUSER_PASS}"
 echo "Open TCP/UDP port 64738 on your router/firewall for remote Mumble clients."
