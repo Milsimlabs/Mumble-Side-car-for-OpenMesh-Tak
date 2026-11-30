@@ -1,5 +1,4 @@
-
-> **Note:** Very much a WIP and is only her for our testing 
+> **Note:** Very much a WIP
 
 # OpenMeshTak + Mumble Zero-Typing Voice Comms
 
@@ -25,13 +24,14 @@ Lightweight native Mumble (`murmurd`) + Python ZeroC Ice sidecar for **OpenMeshT
 ---
 
 ## Option 2: All-in-One Zero-Prompt Install (GCP `e2-micro` Free Tier / Fresh 1 GB VM)
-Sets up a **2 GB swapfile**, **Docker log rotation**, **OpenMeshTak**, **Mumble**, **automatic container IP recovery on reboot**, and attempts **automatic GCP VPC firewall & static IP configuration** in one unattended command:
+Sets up a **2 GB swapfile**, **Docker log rotation**, **OpenMeshTak**, **Mumble**, **Caddy HTTPS (`:443`)**, and attempts **automatic GCP VPC firewall & static IP configuration** in one unattended command:
 
 1. Run this single command on a fresh Ubuntu/Debian VM:
    ```bash
    bash <(curl -fsSL https://raw.githubusercontent.com/Milsimlabs/Mumble-Side-car-for-OpenMesh-Tak/refs/heads/main/install-gcp-e2micro.sh)
    ```
-2. Open `https://<YOUR-VM-IP>:8443` in your browser and complete OpenMeshTak's first-time admin setup. *(If your VM's IAM permissions did not auto-open the VPC firewall, allow **TCP `8443`** and **TCP/UDP `64738`** in **GCP VPC Network → Firewall**.)*
+2. Open `https://<YOUR-VM-IP>` in your browser, accept the self-signed certificate warning, and complete OpenMeshTak's first-time admin setup using the **OMT Setup Bootstrap Token** printed at the end of the installer *(use a standard email format such as `admin@example.org`)*.
+   - *(If your VM's IAM permissions did not auto-open the VPC firewall, allow **TCP `80`, `443`, `8443`, `8446`, `8089`** and **TCP/UDP `64738`** in **GCP VPC Network → Firewall**.)*
 3. Log into the OpenMeshTak Web UI—voice channel sync provisions its own API key and activates automatically within 5 seconds with zero SSH required.
 
 ---
