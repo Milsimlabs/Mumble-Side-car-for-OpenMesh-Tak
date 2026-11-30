@@ -202,6 +202,7 @@ class Proxy(BaseHTTPRequestHandler):
         length = int(self.headers.get("Content-Length", 0))
         body = self.rfile.read(length) if length else None
         hdrs = {k: v for k, v in self.headers.items() if k.lower() not in ("host", "accept-encoding", "content-length", "if-none-match", "if-modified-since")}
+        if p.path == "/api/v1/setup": hdrs["X-Forwarded-For"] = hdrs["X-Real-IP"] = "127.0.0.1"
         resp = requests.request(self.command, f"{CFG['omt_backend']}{self.path}", headers=hdrs, data=body, allow_redirects=False, timeout=30)
         if self.command in ("POST", "PUT") and "omtk_ak_" in resp.text:
             toks = [t for t in re.findall(r"omtk_ak_[A-Za-z0-9_.-]+", resp.text) if len(t) > 40]
