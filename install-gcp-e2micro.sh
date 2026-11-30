@@ -29,7 +29,7 @@ sudo apt-get install -y curl git ca-certificates mumble-server python3-zeroc-ice
 
 if ! command -v docker >/dev/null 2>&1; then
     echo "[+] Installing Docker..."
-    curl -fsSL https://docker.com | sudo sh
+    curl -fsSL https://get.docker.com | sudo sh
     sudo usermod -aG docker "$USER" || true
 fi
 sudo systemctl restart docker
@@ -40,7 +40,7 @@ if [ -z "$OMT_DIR" ]; then
     OMT_DIR="$HOME/openmeshtak"
     if [ ! -d "$OMT_DIR" ]; then
         echo "[+] Cloning OpenMeshTak..."
-        git clone https://github.com "$OMT_DIR"
+        git clone https://://github.com "$OMT_DIR"
     fi
     cd "$OMT_DIR"
     [ -f .env.example ] && [ ! -f .env ] && cp .env.example .env
@@ -53,7 +53,7 @@ DOCKER_GW=$(sudo docker inspect -f '{{range .NetworkSettings.Networks}}{{.Gatewa
 
 # 4. Auto-detect GCP External IP
 META_BASE="http://""metadata.google.internal/computeMetadata/v1/instance"
-PUBLIC_HOST=$(curl -fsSL -H "Metadata-Flavor: Google" "${META_BASE}/network-interfaces/0/access-configs/0/external-ip" 2>/dev/null || curl -fsSL https://ipify.org 2>/dev/null || hostname -I | awk '{print $1}')
+PUBLIC_HOST=$(curl -fsSL -H "Metadata-Flavor: Google" "${META_BASE}/network-interfaces/0/access-configs/0/external-ip" 2>/dev/null || curl -fsSL https://api.ipify.org 2>/dev/null || hostname -I | awk '{print $1}')
 
 ICE_SECRET=$(tr -dc 'A-Za-z0-9' </dev/urandom | head -c 24)
 FALLBACK_PASS=$(tr -dc 'A-Za-z0-9' </dev/urandom | head -c 16)
