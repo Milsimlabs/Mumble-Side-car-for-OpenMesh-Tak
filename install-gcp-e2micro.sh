@@ -42,7 +42,7 @@ sudo systemctl restart docker
 
 # 3. Auto-detect GCP External IP
 META_BASE="http://""metadata.google.internal/computeMetadata/v1/instance"
-PUBLIC_HOST=$(curl -fsSL -H "Metadata-Flavor: Google" "${META_BASE}/network-interfaces/0/access-configs/0/external-ip" 2>/dev/null || curl -fsSL https://api.ipify.org 2>/dev/null || hostname -I | awk '{print $1}')
+PUBLIC_HOST=$(curl -fsSL -H "Metadata-Flavor: Google" "${META_BASE}/network-interfaces/0/access-configs/0/external-ip" 2>/dev/null || hostname -I | awk '{print $1}')
 
 # 4. Clone & start OpenMeshTak if not already running
 OMT_DIR=$(sudo docker ps --format '{{.Label "com.docker.compose.project.working_dir"}}' 2>/dev/null | grep -v '^$' | head -n 1)
