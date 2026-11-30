@@ -30,7 +30,7 @@ Sets up a **2 GB swapfile**, **Docker log rotation**, **OpenMeshTak**, **Mumble*
 
 1. Run this single command on a fresh Ubuntu/Debian VM:
    ```bash
-   bash <(curl -fsSL https://githubusercontent.com)
+   bash <(curl -fsSL https://raw.githubusercontent.com/Milsimlabs/Mumble-Side-car-for-OpenMesh-Tak/refs/heads/main/install-gcp-e2micro.sh)
    ```
 2. Open `https://<YOUR-VM-IP>:8443` in your browser and complete OpenMeshTak's first-time admin setup. *(If your VM's IAM permissions did not auto-open the VPC firewall, allow **TCP `8443`** and **TCP/UDP `64738`** in **GCP VPC Network → Firewall**.)*
 3. *(Optional)* Save your custom domain in **Settings → TAK Server**—your Mumble server address updates automatically.
