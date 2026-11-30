@@ -1,4 +1,4 @@
-> **Note:** Very much a WIP
+> **Note:** Very much a WIP currently tested on Ubuntu 22.04, orange pi zero 3
 
 # OpenMeshTak + Mumble Zero-Typing Voice Comms
 
