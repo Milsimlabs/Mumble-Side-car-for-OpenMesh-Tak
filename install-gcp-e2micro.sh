@@ -316,7 +316,9 @@ else
     sudo tee /etc/caddy/Caddyfile > /dev/null << CADDYEOF
 ${PUBLIC_HOST}:443, localhost:443 {
     tls internal
-    reverse_proxy 127.0.0.1:6503
+    reverse_proxy 127.0.0.1:6503 {
+        header_up X-Forwarded-For 127.0.0.1
+    }
 }
 CADDYEOF
     sudo docker rm -f omt-caddy 2>/dev/null || true
