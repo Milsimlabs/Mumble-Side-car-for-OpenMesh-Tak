@@ -346,6 +346,7 @@ echo "Web Portal: https://${PUBLIC_HOST}"
 echo "Mumble SuperUser Password: ${SUPERUSER_PASS}"
 [ "$FW_STATUS" = "AUTO_OPENED" ] && echo "GCP VPC Firewall: Ports 443, 8443, 8446, 8089 & TCP/UDP 64738 are OPEN." || echo "IMPORTANT: Open TCP 443, 8443, 8446, 8089 & TCP/UDP 64738 in GCP VPC Firewall."
 [ "$IP_STATUS" = "STATIC_RESERVED" ] && echo "GCP Static IP: ${PUBLIC_HOST} is reserved as a static IP." || echo "TIP: Promote ${PUBLIC_HOST} to a static IP in GCP VPC -> IP addresses (free while VM is running)."
-echo "OMT Setup Bootstrap Token: $(sudo docker compose -f \"$OMT_DIR/docker-compose.yml\" logs core 2>/dev/null | grep -oE \"omtk_bootstrap_[A-Za-z0-9_-]+\" | tail -n 1)"
+for i in $(seq 1 15); do BTOK=$(sudo docker compose -f "$OMT_DIR/docker-compose.yml" logs core 2>/dev/null | grep -oE "omtk_bootstrap_[A-Za-z0-9_-]+" | tail -n 1); [ -n "$BTOK" ] && break; sleep 2; done
+echo "OMT Setup Bootstrap Token: ${BTOK}"
 echo "Next: Open https://${PUBLIC_HOST} to finish setup—voice sync activates automatically on login."
 echo "============================================================"
