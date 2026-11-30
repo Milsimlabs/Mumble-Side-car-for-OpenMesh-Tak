@@ -1,5 +1,5 @@
 
-> **Note:** Very much a WIP
+> **Note:** Very much a WIP and is only her for our testing 
 
 # OpenMeshTak + Mumble Zero-Typing Voice Comms
 
