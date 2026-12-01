@@ -206,3 +206,13 @@ Leaving ATAK's stock Dynamic defaults (**`30 seconds` stationary / `5 seconds` m
 | **Recommended (`180s` / `30s`, Isolated Sides)** | `840` | `~151 MB` | **`~373 MB`** | **Yes (625 MB left)** |
 | **Default ATAK (`30s` / `5s`, Isolated Sides)** | `5,040` | `~908 MB` | **`~1,130 MB`** | **No (Over by ~130 MB)** |
 | **Default ATAK (`30s` / `5s`, All Visible)** | `5,040` | `~1,882 MB` | **`~2,104 MB`** | **No (Over by ~1.1 GB)** |
+
+### 6. Default ATAK Settings (`30s` Stationary / `5s` Moving) by Team Size (12-Hour Event)
+Because position traffic scales exponentially with squad size (every player receives updates from every teammate on their side), leaving ATAK's stock `30s` / `5s` rates on is fine for small 5-player squads but quickly eats through the 1 GB free monthly quota as teams grow to 10 or 15 players per side:
+
+| Team Size (2 Isolated Sides) | Total Players | Position Traffic (`30s`/`5s`) | 900 KB Packages + Markers | Mumble Voice (PTT) | Total 12-Hr Outbound | Fits 1 GB Free Tier? |
+| :--- | :--- | :--- | :--- | :--- | :--- | :--- |
+| **5 Players / Team (5v5)** | `10` | `~87 MB` | `~14 MB` | `~51 MB` | **`~152 MB`** | **Yes (~848 MB left)** |
+| **10 Players / Team (10v10)** | `20` | `~389 MB` | `~28 MB` | `~116 MB` | **`~533 MB`** | **Yes (~467 MB left)** |
+| **15 Players / Team (15v15)** | `30` | `~908 MB` | `~42 MB` | `~180 MB` | **`~1,130 MB`** | **No (Over by ~130 MB)** |
+
