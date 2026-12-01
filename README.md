@@ -171,7 +171,10 @@ If a single team of **5, 10, or 15 players** is the **only group on the server**
 
 ## Data Conservation & GCP Free-Tier Bandwidth Guide (12-Hour Event Example)
 
-> **Warning — Watch Your Outbound Data:** Google Cloud's Always-Free `e2-micro` tier only includes **1 GB/month of outbound network egress** (inbound traffic from players to the server is free). If you leave default fast reporting rates on, broadcast all players to every device, or push multi-megabyte map tiles through the server, **you can blow through your free 1 GB allowance in a single afternoon**. Following the settings below keeps a full 12-hour milsim day for 30 players around **~375 MB** (~37% of your monthly free quota).
+> **Warning — Watch Your Outbound Data (and What Overages Cost):** Google Cloud's Always-Free `e2-micro` tier includes **1 GiB/month of outbound network egress** (inbound traffic from players to the server is always free). If you leave default fast reporting rates on, broadcast all players to every device, or push multi-megabyte map tiles through the server, **you can blow through your free 1 GiB allowance in a single afternoon**. 
+At current Google Cloud pricing (US regions, Premium Tier), any outbound data beyond your free 1 GiB costs **\$0.12 per GiB** (~12¢ per GB—see [Google Cloud VPC Network Pricing](https://google.com)), so even a heavy weekend event only costs pennies if you go over, while following the settings below keeps a full 12-hour milsim day around **~373 MB** (~37% of your free monthly quota).
+>
+> **Pro Tip — Set a \$5 Billing Budget Alert:** While a busy event might only cost a few cents to a couple of dollars in overages, an unprotected server that gets compromised and abused for spam or traffic relays can get expensive fast. In Google Cloud Console, go to **Billing → Budgets & alerts → Create budget**, set a low monthly threshold (e.g., **\$5.00** with alerts at 50%, 90%, and 100%), and connect your email so you are notified immediately if traffic ever spikes unexpectedly.
 
 ### 1. Push Dynamic Reporting Settings via OpenMeshTak Event TAK Settings
 Configure these reporting intervals directly inside your event so players automatically receive them when they download the event Data Package:
