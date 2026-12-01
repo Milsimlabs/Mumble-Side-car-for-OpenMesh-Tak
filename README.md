@@ -150,3 +150,34 @@ Run these commands to verify that `omt-mumble-sync` is active and has captured y
 sudo systemctl status omt-mumble-sync --no-pager -n 10
 grep -E '"host"|"token"' /opt/omt-mumble-sync/config.json
 ```
+---
+
+## Data Conservation & GCP Free-Tier Bandwidth Guide (12-Hour Event Example)
+
+Google Cloud's Always-Free `e2-micro` tier includes **1 GB/month of outbound network egress** (inbound traffic from players to the server is free). Using **Dynamic** position reporting and turning off the TAK server between events keeps a full 12-hour milsim day using only **~35% of your free monthly bandwidth**.
+
+### 1. Push Dynamic Reporting Settings via OpenMeshTak Event TAK Settings
+Configure these reporting intervals directly inside your event so players automatically receive them when they download the event Data Package:
+1. Open the **OpenMeshTak Web UI** → select your **Event** → open **TAK Settings / Client Preferences** (or **Settings → TAK Server**).
+2. Set the **Location / Position Reporting** parameters to:
+   * **Reporting Strategy:** **`Dynamic`**
+   * **Stationary Reporting Rate:** **`180 seconds`** (3 minutes while holding a position or FOB)
+   * **Moving Reporting Rate:** **`30 seconds`** (updates every 30s while on the move)
+   * **Stale / Timeout:** **`5 minutes`** (`300 seconds` — keeps teammates visible on the map between 180s stationary check-ins without greying out)
+3. Save the settings before players download their event connection package.
+   *(Manual player fallback if needed: **ATAK → Settings → Network Preferences → Position Reporting** → set **Dynamic**, Stationary `180s`, Moving `30s`, Stale `5m`.)*
+
+### 2. Turn Off the TAK Server Between Events
+* **Between game days or during the week:** Open OpenMeshTak Web UI → **TAK Server Settings** and toggle **TAK Server Disabled** (or stop the VM in Google Cloud Console when no event is scheduled) so idle keep-alive packets and background polling consume **0 MB** of outbound data.
+
+### 3. Worked Bandwidth Budget: 12-Hour Event (30 Players, 15 vs. 15 Isolated Sides)
+* **Scenario:**
+  * **30 total players** (**15 Blue** vs. **15 Red**), assigned to isolated OpenMeshTak **Groups / Teams** so opposing sides **cannot see each other's positions**.
+  * **1 small mission Data Package** (~`150 KB` total) containing field boundaries, control points, and FOB markers downloaded once per player at check-in.
+  * **12 hours** of play using **Dynamic reporting** (`180s` stationary / `30s` moving — averaging ~6 hours moving and ~6 hours holding positions = **`840` position reports per player**, down from `2,880` on a 15s constant timer).
+* **Outbound Data Calculation (Server → Players):**
+  1. **Initial Data Package Download (30 players × 150 KB):** `~4.5 MB`
+  2. **Dynamic Position Reports (CoT PLI):** Each player only receives updates from the **14 teammates** on their own side (`840` reports × `14` teammates × `30` players = `352,800` outbound CoT packets). At `~450 bytes` per TLS CoT packet, total position traffic is **`~151 MB`**.
+  3. **Control Point / FOB / Boundary Updates & Web Portal Check-Ins:** `~15 MB`
+  4. **Mumble Voice Audio (30 players, 15 per channel):** Mumble only transmits audio when someone keys PTT—never dead air. At ~`30 kbps` (Opus) with ~10% active radio chatter per channel over 12 hours (`~1.2 hours` of active speech relayed to 14 listeners per channel): `~180 MB`.
+* **Total 12-Hour Outbound Data:** **`~350 MB` total** (~`11.7 MB` per player for the entire 12-hour day)—leaving **~650 MB of free headroom** inside Google Cloud's 1 GB/month Always-Free limit.
