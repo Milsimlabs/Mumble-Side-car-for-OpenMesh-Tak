@@ -25,7 +25,7 @@ sudo tee /etc/docker/daemon.json > /dev/null << 'DKEOF'
 DKEOF
 
 sudo apt-get update
-sudo apt-get install -y curl git ca-certificates mumble-server python3-zeroc-ice python3-requests zeroc-ice-compilers
+sudo apt-get install -y curl git ca-certificates mumble-server python3-zeroc-ice python3-requests zeroc-ice-compilers openssl
 
 # Fix Ubuntu 22.04 python3-zeroc-ice missing Ice.Py3 packaging bug if present
 if ! python3 -c "import Ice" 2>/dev/null; then
@@ -313,16 +313,17 @@ if [ -f "$OMT_DIR/Caddyfile" ] && grep -q "reverse_proxy " "$OMT_DIR/Caddyfile";
     cd "$OMT_DIR" && sudo docker compose restart caddy
 else
     sudo mkdir -p /etc/caddy /opt/caddy_data
+    sudo openssl req -x509 -newkey rsa:2048 -nodes -keyout /etc/caddy/key.pem -out /etc/caddy/cert.pem -days 3650 -subj "/CN=OpenMeshTak" 2>/dev/null
     sudo tee /etc/caddy/Caddyfile > /dev/null << CADDYEOF
-${PUBLIC_HOST}:443, localhost:443 {
-    tls internal
+:443 {
+    tls /etc/caddy/cert.pem /etc/caddy/key.pem
     reverse_proxy 127.0.0.1:6503 {
         header_up X-Forwarded-For 127.0.0.1
     }
 }
 CADDYEOF
     sudo docker rm -f omt-caddy 2>/dev/null || true
-    sudo docker run -d --name omt-caddy --restart unless-stopped --network host -v /etc/caddy/Caddyfile:/etc/caddy/Caddyfile:ro -v /opt/caddy_data:/data caddy:alpine
+    sudo docker run -d --name omt-caddy --restart unless-stopped --network host -v /etc/caddy:/etc/caddy:ro -v /opt/caddy_data:/data caddy:alpine
 fi
 
 # 12. Attempt automatic GCP VPC Firewall & Static IP setup
