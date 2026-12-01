@@ -153,6 +153,21 @@ grep -E '"host"|"token"' /opt/omt-mumble-sync/config.json
 ---
 
 ---
+---
+
+## How Much Data Does a Squad Use? (12-Hour Day, Default ATAK Rates)
+
+Outbound server bandwidth does not grow linearly—it scales **exponentially (`N × (N - 1)`)** because every player sends their position and voice audio to every other player in the group.
+
+If a single team of **5, 10, or 15 players** is the **only group on the server** for a **12-hour day** using **default ATAK reporting rates (`30s` stationary / `5s` moving = `5,040` reports/player)**, a `900 KB` mission Data Package, and normal Mumble PTT radio chatter (~10% active talk time):
+
+| Single Group Size (Only Users on Server) | Teammates Each Player Sees | Outbound Position Packets | Position Traffic (`30s`/`5s`) | 900 KB Packages + Markers | Mumble Voice (PTT) | Total 12-Hr Outbound | Fits 1 GB Free Tier? |
+| :--- | :--- | :--- | :--- | :--- | :--- | :--- | :--- |
+| **5-Player Squad** | `4` | `100,800` | `~43 MB` | `~7 MB` | `~9 MB` | **`~59 MB`** | **Yes (~965 MB left)** |
+| **10-Player Squad** | `9` | `453,600` | `~195 MB` | `~14 MB` | `~39 MB` | **`~248 MB`** | **Yes (~776 MB left)** |
+| **15-Player Squad** | `14` | `1,058,400` | `~454 MB` | `~21 MB` | `~90 MB` | **`~565 MB`** | **Yes (~459 MB left)** |
+
+* **Why this matters as events grow:** A single 5-player squad uses barely **~59 MB** all day, and one 15-player team uses **~565 MB**. Once you host **two 15-player teams (30 players)**—or run multiple events in the same month—default ATAK settings push you over Google Cloud's **1 GB/month** free outbound allowance unless you apply the data-saving settings below.
 
 ## Data Conservation & GCP Free-Tier Bandwidth Guide (12-Hour Event Example)
 
@@ -206,13 +221,4 @@ Leaving ATAK's stock Dynamic defaults (**`30 seconds` stationary / `5 seconds` m
 | **Recommended (`180s` / `30s`, Isolated Sides)** | `840` | `~151 MB` | **`~373 MB`** | **Yes (625 MB left)** |
 | **Default ATAK (`30s` / `5s`, Isolated Sides)** | `5,040` | `~908 MB` | **`~1,130 MB`** | **No (Over by ~130 MB)** |
 | **Default ATAK (`30s` / `5s`, All Visible)** | `5,040` | `~1,882 MB` | **`~2,104 MB`** | **No (Over by ~1.1 GB)** |
-
-### 6. Default ATAK Settings (`30s` Stationary / `5s` Moving) by Team Size (12-Hour Event)
-Because position traffic scales exponentially with squad size (every player receives updates from every teammate on their side), leaving ATAK's stock `30s` / `5s` rates on is fine for small 5-player squads but quickly eats through the 1 GB free monthly quota as teams grow to 10 or 15 players per side:
-
-| Team Size (2 Isolated Sides) | Total Players | Position Traffic (`30s`/`5s`) | 900 KB Packages + Markers | Mumble Voice (PTT) | Total 12-Hr Outbound | Fits 1 GB Free Tier? |
-| :--- | :--- | :--- | :--- | :--- | :--- | :--- |
-| **5 Players / Team (5v5)** | `10` | `~87 MB` | `~14 MB` | `~51 MB` | **`~152 MB`** | **Yes (~848 MB left)** |
-| **10 Players / Team (10v10)** | `20` | `~389 MB` | `~28 MB` | `~116 MB` | **`~533 MB`** | **Yes (~467 MB left)** |
-| **15 Players / Team (15v15)** | `30` | `~908 MB` | `~42 MB` | `~180 MB` | **`~1,130 MB`** | **No (Over by ~130 MB)** |
 
