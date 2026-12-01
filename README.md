@@ -2,7 +2,9 @@
 
 > **Note:** Very much a WIP done by AI 
 it started as a docker side car to add mumble voice over IP to OpenMesh TAK, It then morphed in to a one touch installer for the pair to be installed on a free Goggle Cloud E-2 Micro VPS
+> 
 it handles the basic Cert so you are up and running with just the IP address and you can figger out domain, lets encrypt, and duck dns when you want to get rid of the accept the self-signed certificate warning and haveing to click  (**Advanced → Proceed**)
+> 
 currently  tested on Ubuntu 22.04 (orange pi zero 3) and Goggle Cloud "e2-micro" (Free Teir) VM
 
 
