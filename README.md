@@ -189,3 +189,20 @@ Configuring teams so **Blue Force** and **Red Force** only see their own side bo
   3. **Control Point / FOB / Boundary Updates & Web Portal Check-Ins:** `~15 MB`
   4. **Mumble Voice Audio (30 players, 15 per channel):** Mumble only transmits audio when someone keys PTT—never dead air. At ~`30 kbps` (Opus) with ~10% active radio chatter per channel over 12 hours (`~1.2 hours` of active speech relayed to 14 listeners per channel): `~180 MB`.
 * **Total 12-Hour Outbound Data:** **`~373 MB` total** (~`12.4 MB` per player for the entire 12-hour day)—leaving over **625 MB of free headroom** inside Google Cloud's 1 GB/month Always-Free limit.
+
+
+### 5. What Happens If You Leave ATAK's Default Reporting Rates (`30s` Stationary / `5s` Moving)?
+Leaving ATAK's stock Dynamic defaults (**`30 seconds` stationary / `5 seconds` moving**) generates **6× more position reports** (`5,040` reports per player instead of `840` over the same 12-hour day) and blows right past Google Cloud's 1 GB free monthly allowance in a single event:
+
+* **With Isolated Sides (15 vs. 15 — 14 teammates per player):**
+  * **Position Traffic (CoT PLI):** `5,040` reports × `14` teammates × `30` players = `2,116,800` outbound packets ≈ **`~908 MB`** just for position dots.
+  * **Total 12-Hour Outbound Data (including 27 MB packages + 15 MB markers + 180 MB Mumble):** **`~1,130 MB` (~1.13 GB)** — exceeding the entire 1 GB monthly free tier on Day 1.
+* **Without Side Isolation (All 30 Players See Everyone — 29 others per player):**
+  * **Position Traffic (CoT PLI):** `5,040` reports × `29` others × `30` players = `4,384,800` outbound packets ≈ **`~1,882 MB`**.
+  * **Total 12-Hour Outbound Data:** **`~2,104 MB` (~2.10 GB)** — more than **double** the free monthly allowance in a single 12-hour day.
+
+| Configuration (30 Players, 12 Hours) | Position Reports / Player | Position Traffic | Total Outbound Data | Fits 1 GB Free Tier? |
+| :--- | :--- | :--- | :--- | :--- |
+| **Recommended (`180s` / `30s`, Isolated Sides)** | `840` | `~151 MB` | **`~373 MB`** | **Yes (625 MB left)** |
+| **Default ATAK (`30s` / `5s`, Isolated Sides)** | `5,040` | `~908 MB` | **`~1,130 MB`** | **No (Over by ~130 MB)** |
+| **Default ATAK (`30s` / `5s`, All Visible)** | `5,040` | `~1,882 MB` | **`~2,104 MB`** | **No (Over by ~1.1 GB)** |
