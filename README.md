@@ -1,8 +1,12 @@
-> **Note:** Very much a WIP 
-currently being tested on Ubuntu 22.04 (orange pi zero 3) and Goggle Cloud "e2-micro" (Free Teir) VM
+# Mumble Side-Car and auto installer for OpenMeshTak
+
+> **Note:** Very much a WIP done by AI 
+it started as a docker side car to add mumble voice over IP to OpenMesh TAK, It then morphed in to a one touch installer for the pair to be installed on a free Goggle Cloud E-2 Micro VPS
+it handles the basic Cert so you are up and running with just the IP address and you can figger out domain, lets encrypt, and duck dns when you want to get rid of the accept the self-signed certificate warning and haveing to click  (**Advanced → Proceed**)
+currently  tested on Ubuntu 22.04 (orange pi zero 3) and Goggle Cloud "e2-micro" (Free Teir) VM
 
 
-# Mumble Side-Car for OpenMeshTak
+
 
 Automated Mumble voice server & zero-typing portal integration for **OpenMeshTak**.
 
@@ -12,7 +16,7 @@ Automated Mumble voice server & zero-typing portal integration for **OpenMeshTak
 
 ---
 
-## Option A: Fresh and full  Install on Google Cloud Always-Free `e2-micro`
+## Option A: Fresh Install on Google Cloud Always-Free `e2-micro`
 
 ### Step 1: Create Your Free Google Cloud `e2-micro` VM
 1. Open the [Google Cloud Console](https://google.com) and go to **Compute Engine → VM instances → Create instance**.
@@ -23,7 +27,7 @@ Automated Mumble voice server & zero-typing portal integration for **OpenMeshTak
    * **Boot disk:** Default Debian or Ubuntu image, **Standard persistent disk** up to **30 GB**
    * **Firewall:** Check **Allow HTTP traffic** and **Allow HTTPS traffic**
 3. Click **Create** and note your VM's **External IPv4 address** on the VM instances table (for example, `34.70.79.19`).
-4. *(Recommended)* Go to **VPC network → IP addresses** and promote your VM's External IPv4 address from **Ephemeral** to **Static** (free while attached to a running `e2-micro` VM) so the IP never changes on reboot.
+4. *(Recommended)* Go to **VPC network → IP addresses** and promote your VM's External IPv4 address from **Ephemeral** to **Static** (free while attached to a running `e2-micro` VM) so the IP never changes on reboot. Warning you get charged for the static ip if you stop/delete the VM and don't release the IP 
 
 ### Step 2: Open Firewall Ports *Before* Installing
 > **Important:** Open the firewall **before** running the installer. OpenMeshTak's initial setup bootstrap token expires **15 minutes** after installation—opening the firewall first lets you log into the web portal immediately without needing to regenerate the token.
@@ -40,10 +44,6 @@ Automated Mumble voice server & zero-typing portal integration for **OpenMeshTak
    * Check **UDP** and enter: `64738`
 4. Click **Create**.
 
-*(Alternatively, run this single command in **GCP Cloud Shell** (`>_` icon in the top-right bar of Google Cloud Console):)*
-```bash
-gcloud compute firewall-rules create allow-openmeshtak-mumble --allow=tcp:80,tcp:443,tcp:8443,tcp:8446,tcp:8089,tcp:64738,udp:64738 --direction=INGRESS --source-ranges=0.0.0.0/0
-```
 
 ### Step 3: Run the One-Line Installer
 1. In **Compute Engine → VM instances**, click **SSH** next to your `e2-micro` VM.
@@ -80,7 +80,6 @@ The installer automatically detects an existing OpenMeshTak Docker deployment an
    * Allow **TCP `64738`** and **UDP `64738`** in your host firewall (`ufw allow 64738/tcp && ufw allow 64738/udp`) and port-forward them on your router if hosting over the internet.
 4. **Activate API Sync (1 Login):**
    * Log out and back into your OpenMeshTak Web UI once (or create a new API key in **Settings → API Clients**) so the proxy captures a valid `omtk_ak_...` token into `/opt/omt-mumble-sync/config.json`.
-
 ---
 
 ## Option C: Installing on a Raspberry Pi or Orange Pi (Ubuntu 22.04)
@@ -98,6 +97,38 @@ Both **64-bit (`arm64`) Raspberry Pi (Pi 3B+, Pi 4, Pi 5)** and **Orange Pi (Zer
    * **Local LAN & Field Router Ready:** Uses your board's LAN IP (`192.168.x.x`) and a 10-year self-signed TLS certificate (`:443`) so players on a local Wi-Fi router can connect completely offline without internet access or DNS.
 4. **Complete Setup:**
    * Open `https://<PI-LAN-IP>` on your phone or laptop, accept the certificate warning, enter your printed `omtk_bootstrap_...` token with a valid email address (e.g., `admin@example.org`), and log in.
+
+---
+
+## How Players Join Mumble Voice (Zero-Typing Mobile Flow)
+
+Players never need to type a server IP, port number, channel name, or Mumble password:
+
+1. **Install a Mumble Client App:**
+   * **Android:** Install **Mumla** (Google Play / F-Droid).
+   * **iOS (iPhone/iPad):** Install **Mumble** (App Store).
+   * **Windows / macOS / Linux:** Install **Mumble** desktop client.
+2. **Assign Player to an Event & Team:**
+   * In OpenMeshTak, make sure the **Event** is **Active**, a **Group / Team** exists, and the player is assigned to that **Group / Team** (with a callsign or username set).
+3. **One-Tap Join from the Web Portal:**
+   * The player logs into `https://<YOUR-SERVER-IP>` on their phone and stays on the main home screen (`/`).
+   * Within 5 seconds, a green floating bar appears at the bottom of the screen displaying their **Callsign** and **Team Channel** with a **Join Voice** button.
+   * Tapping **Join Voice** automatically opens Mumla/Mumble, logs in with their synced credentials, and drops them directly into their team's private voice channel.
+   * *(First-time prompt)* When connecting to a self-signed IP server for the first time, tap **Accept / Yes** when Mumla/Mumble asks to trust the server certificate—it will remember the certificate automatically after that.
+   * *(Tip)* Tap **`X`** on the floating bar to minimize it into a small **Voice** pill button while using the map, and tap **Voice** anytime to expand it again.
+
+---
+
+## FAQ: Do I Need a Domain Name, DuckDNS, or Let's Encrypt?
+
+**No.** Everything runs directly on your raw IPv4 address (e.g., `https://34.70.79.19`) out of the box with **zero domain name, DuckDNS, or Let's Encrypt setup required**.
+
+* **How HTTPS works without a domain:** The installer automatically generates a **10-year self-signed TLS certificate** (`/etc/caddy/cert.pem`) bound to port `443`.
+* **What players experience on a raw IP address:**
+  * **Web Portal:** Players see a one-time *"Your connection is not private"* warning on their first visit and tap **Advanced → Proceed**.
+  * **Mumble Voice:** Players tap **Accept** once when Mumble prompts to trust the server certificate.
+  * **ATAK / iTAK Data Packages:** Connect automatically with no extra prompts because OpenMeshTak embeds its own internal TAK server certificate inside the connection package.
+* **When would you add a domain + Let's Encrypt?** Only if you want to remove the one-time browser certificate warning or allow mobile browsers to install the web portal as a standalone "Add to Home Screen" PWA icon.
 
 ---
 
