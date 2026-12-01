@@ -156,7 +156,7 @@ grep -E '"host"|"token"' /opt/omt-mumble-sync/config.json
 
 ## Data Conservation & GCP Free-Tier Bandwidth Guide (12-Hour Event Example)
 
-> **Warning — Watch Your Outbound Data:** Google Cloud's Always-Free `e2-micro` tier only includes **1 GB/month of outbound network egress** (inbound traffic from players to the server is free). If you leave default fast reporting rates on, broadcast all players to every device, or push multi-megabyte map tiles through the server, **you can blow through your free 1 GB allowance in a single afternoon**. Following the settings below keeps a full 12-hour milsim day around **~375 MB** (~37% of your monthly free quota).
+> **Warning — Watch Your Outbound Data:** Google Cloud's Always-Free `e2-micro` tier only includes **1 GB/month of outbound network egress** (inbound traffic from players to the server is free). If you leave default fast reporting rates on, broadcast all players to every device, or push multi-megabyte map tiles through the server, **you can blow through your free 1 GB allowance in a single afternoon**. Following the settings below keeps a full 12-hour milsim day for 30 players around **~375 MB** (~37% of your monthly free quota).
 
 ### 1. Push Dynamic Reporting Settings via OpenMeshTak Event TAK Settings
 Configure these reporting intervals directly inside your event so players automatically receive them when they download the event Data Package:
@@ -176,7 +176,7 @@ Configuring teams so **Blue Force** and **Red Force** only see their own side bo
 3. Assign each player to their side's **Group / Team** before they download their event Data Package. *(Bonus: Your Mumble voice channels automatically mirror these exact isolated groups.)*
 
 ### 3. Turn Off the TAK Server Between Events
-* **Between game days or during the week:** Open OpenMeshTak Web UI → **TAK Server Settings** and toggle **TAK Server Disabled** (or stop the VM in Google Cloud Console when no event is scheduled) so idle keep-alive packets and background polling consume **0 MB** of outbound data. *(Also tell players to pre-download offline map tiles on home Wi-Fi—never host large map tile packs on your `e2-micro` server.)*
+* **Between game days or during the week:** Open OpenMeshTak Web UI → **TAK Server Settings** and toggle **TAK Server Disabled** (or stop the VM in Google Cloud Console when no event is scheduled) so idle keep-alive packets and background polling consume **0 MB** of outbound data this is to stop players who stay connected to the server pre/post game from draining resorces  . *(Also tell players to pre-download offline map tiles on home Wi-Fi—never, host large map tile packs on your `e2-micro` server.)*
 
 ### 4. Worked Bandwidth Budget: 12-Hour Event (30 Players, 15 vs. 15 Isolated Sides)
 * **Scenario:**
