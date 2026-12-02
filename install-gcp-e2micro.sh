@@ -15,7 +15,9 @@ if [ ! -f /swapfile ] && [ "$(swapon --show | wc -l)" -eq 0 ]; then
     echo 'vm.swappiness=10' | sudo tee -a /etc/sysctl.conf > /dev/null
 fi
 
-# 2. Configure Docker log rotation & install packages
+# 2. Disable heavy GCP telemetry agent (saves ~110MB RAM & 3.5GB/day egress) & configure Docker
+sudo systemctl disable --now google-cloud-ops-agent 2>/dev/null || true
+
 sudo mkdir -p /etc/docker
 sudo tee /etc/docker/daemon.json > /dev/null << 'DKEOF'
 {
@@ -72,7 +74,9 @@ sudo sed -i '/^ice=/d; /^icesecretwrite=/d' "$INI_FILE"
 sudo sed -i "1i ice=\"tcp -h 127.0.0.1 -p 6502\"\nicesecretwrite=${ICE_SECRET}" "$INI_FILE"
 sudo sed -i "s|^;*serverpassword=.*|serverpassword=${FALLBACK_PASS}|" "$INI_FILE"
 sudo sed -i 's|^;*welcometext=.*|welcometext="Connected to OpenMeshTak Voice Comms"|' "$INI_FILE"
-sudo sed -i 's|^;*users=.*|users=50|' "$INI_FILE"
+sudo sed -i 's|^;*users=.*|users=50|; s|^;*allowping=.*|allowping=false|; s|^;*obfuscate=.*|obfuscate=true|; s|^;*autobanAttempts=.*|autobanAttempts=5|; s|^;*autobanTime=.*|autobanTime=3600|' "$INI_FILE"
+sudo grep -q "^allowping=" "$INI_FILE" || echo "allowping=false" | sudo tee -a "$INI_FILE" > /dev/null
+sudo grep -q "^autobanAttempts=" "$INI_FILE" || printf "autobanAttempts=5\nautobanTime=3600\n" | sudo tee -a "$INI_FILE" > /dev/null
 sudo systemctl enable --now mumble-server
 sudo murmurd -ini "$INI_FILE" -supw "$SUPERUSER_PASS" >/dev/null 2>&1 || true
 
