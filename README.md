@@ -166,6 +166,11 @@ You can track real-time CPU load and outbound bandwidth directly in Google Cloud
      * **Normal Idle Baseline:** **`7–8%`** CPU (the installer automatically disables `google-cloud-ops-agent` so background telemetry does not cause 10-minute CPU spikes or burn outbound data).
 4. **Check Cumulative Monthly Usage:** To see exact total bytes billed or remaining in your free 1 GiB/month allowance, open the left navigation menu and go to **Billing → Reports** (filter or group by **SKU** to view *Network Internet Egress*).
 
+### Preventing Mumble Scanner "Data Bleed"
+Automated bots constantly scan the internet for default Mumble ports (`TCP/UDP 64738`). Left at stock settings, Mumble replies to every UDP status ping and keeps unauthenticated probe connections open, causing continuous outbound data "bleed" even when zero players are online.
+
+* **Built-In Fix (Already Included):** The installer automatically sets `allowping=false`, `obfuscate=true`, `autobanAttempts=5`, and `autobanTime=3600` in `/etc/mumble/mumble-server.ini`—silencing public UDP pings and auto-banning any scanner IP for 1 hour after 5 failed probes.
+* **Between Events:** If you leave your VM running between monthly games, verify your **Observability → Network traffic** baseline stays around **`0.1 KiB/s`** (or stop the VM in Google Cloud Console when not in use for **0.0 KiB/s**).
 
 ---
 ---
