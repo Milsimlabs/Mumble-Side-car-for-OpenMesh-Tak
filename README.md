@@ -152,6 +152,21 @@ grep -E '"host"|"token"' /opt/omt-mumble-sync/config.json
 ```
 ---
 
+## Monitoring Server Health & Outbound Data (Google Cloud Observability)
+
+You can track real-time CPU load and outbound bandwidth directly in Google Cloud without touching the command line:
+
+1. Open the [Google Cloud Console](https://google.com) and go to **Compute Engine → VM instances**.
+2. Click directly on your VM's name (for example, `openmeshtak1`).
+3. Click the **Observability** tab at the top of the instance page:
+   * **Network traffic (Bytes sent):** Shows your outbound internet egress rate in real time.
+     * **Normal Idle Baseline:** **`~0.1 KiB/s`** (~6 MB/day) when no players are connected and your browser tabs are closed.
+     * **Note on Open Browser / SSH Tabs:** Having the OpenMeshTak Web UI or a GCP browser SSH terminal open adds ~`20–40 KiB/s` while you are actively viewing it—close those tabs between events to drop back to `0.1 KiB/s`.
+   * **CPU utilization:** Shows baseline burst usage on your `e2-micro`.
+     * **Normal Idle Baseline:** **`7–8%`** CPU (the installer automatically disables `google-cloud-ops-agent` so background telemetry does not cause 10-minute CPU spikes or burn outbound data).
+4. **Check Cumulative Monthly Usage:** To see exact total bytes billed or remaining in your free 1 GiB/month allowance, open the left navigation menu and go to **Billing → Reports** (filter or group by **SKU** to view *Network Internet Egress*).
+
+
 ---
 ---
 
