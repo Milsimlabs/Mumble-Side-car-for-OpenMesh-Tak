@@ -151,6 +151,7 @@ sudo systemctl status omt-mumble-sync --no-pager -n 10
 grep -E '"host"|"token"' /opt/omt-mumble-sync/config.json
 ```
 ---
+## Beware that this is an entry level TAK server running on the edge of its resources
 
 ## Monitoring Server Health & Outbound Data (Google Cloud Observability)
 
