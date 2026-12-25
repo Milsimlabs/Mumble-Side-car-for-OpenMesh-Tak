@@ -47,7 +47,6 @@ META_BASE="http://""metadata.google.internal/computeMetadata/v1/instance"
 PUBLIC_HOST=$(curl -fsSL -H "Metadata-Flavor: Google" "${META_BASE}/network-interfaces/0/access-configs/0/external-ip" 2>/dev/null || hostname -I | awk '{print $1}')
 
 # 4. Clone & start OpenMeshTak if not already running
-[ ! -f root_encryption_key ] && openssl rand -base64 32 > root_encryption_key && chmod 600 root_encryption_key
 OMT_DIR=$(sudo docker ps --format '{{.Label "com.docker.compose.project.working_dir"}}' 2>/dev/null | grep -v '^$' | head -n 1)
 if [ -z "$OMT_DIR" ]; then
     OMT_DIR="$HOME/openmeshtak"
@@ -56,12 +55,16 @@ if [ -z "$OMT_DIR" ]; then
         git clone https://github.com/openmeshtak/openmeshtak.git "$OMT_DIR"
     fi
     cd "$OMT_DIR"
+    sudo rm -rf root_encryption_key
+    openssl rand -base64 32 > root_encryption_key
+    sudo chown 1000:1000 root_encryption_key && sudo chmod 400 root_encryption_key
     [ -f .env.example ] && [ ! -f .env ] && cp .env.example .env
-    grep -q "^ROOT_ENCRYPTION_KEY=" .env 2>/dev/null || echo "ROOT_ENCRYPTION_KEY=$(openssl rand -base64 32)" >> .env
+    sed -i '/^ROOT_ENCRYPTION_KEY=/d' .env 2>/dev/null || true
     grep -q "^PUBLIC_HOST=" .env 2>/dev/null || echo "PUBLIC_HOST=${PUBLIC_HOST}" >> .env
     sudo docker compose up -d
     sleep 10
 fi
+
 
 ICE_SECRET=$(tr -dc 'A-Za-z0-9' </dev/urandom | head -c 24)
 FALLBACK_PASS=$(tr -dc 'A-Za-z0-9' </dev/urandom | head -c 16)
