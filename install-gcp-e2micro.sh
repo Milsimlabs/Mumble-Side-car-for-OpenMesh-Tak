@@ -94,7 +94,7 @@ if [ -f "$OMT_DIR/certs/server.crt" ] && [ -f "$OMT_DIR/certs/server.key" ]; the
     sudo sed -i "s|^;*sslKey=.*|sslKey=/opt/omt-mumble-sync/server.key|" "$INI_FILE"
 fi
 sudo systemctl restart mumble-server
-sleep 2
+for i in $(seq 1 15); do ss -tln | grep -q ":6502 " && break; sleep 1; done
 
 # 6. Extract & compile Murmur.ice
 echo "[+] Compiling Murmur Ice schema..."
